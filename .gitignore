@@ -1,0 +1,12 @@
+# Python environments and generated artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.env
+backend/venv/
+*.sqlite3*
+
+# Uploaded financial data must not be committed.
+backend/uploads/*
+!backend/uploads/.gitkeep
