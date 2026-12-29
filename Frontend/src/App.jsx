@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import demoCsv from '../demo_fake_bank_statement.csv?raw'
 
 const rs = (n) => '₹' + Math.round(n).toLocaleString('en-IN')
 
@@ -17,28 +18,46 @@ export default function App() {
     if (!f.name.toLowerCase().endsWith('.csv')) return setError('Choose a .csv file')
     const header = (await f.text()).split('\n')[0].toLowerCase()
     const cols = header.split(',').map((c) => c.replace(/"/g, '').trim())
-    const missing = ['date', 'description', 'amount'].filter((c) => !cols.includes(c))
+    const missing = ['date', 'payee', 'amount'].filter((c) => !cols.includes(c))
     if (missing.length) return setError('Missing columns: ' + missing.join(', '))
     setFile(f)
   }
 
-  async function analyze() {
+  async function analyze(statement = file) {
+    if (!statement) return
     setLoading(true)
     setError('')
     try {
       const form = new FormData()
-      form.append('file', file)
+      form.append('file', statement)
       const res = await fetch('/analyze', { method: 'POST', body: form })
       if (!res.ok) throw new Error()
-      const data = await res.json()
-      if (!Array.isArray(data.subscriptions)) throw new Error()
-      setSubs(data.subscriptions)
+      const { data } = await res.json()
+setSubs(data.subscriptions.map((s) => {
+  const hike = data.alerts.find((a) => a.alert_type === 'price_increase' && a.payee === s.payee)
+  return {
+    payee: s.payee,
+    count: s.occurrences,
+    monthly_cost: s.latest_monthly_charge,
+    yearly_cost: s.estimated_yearly_cost,
+    status: s.classification.replaceAll('_', ' '),
+    previous_price: hike?.values.previous_amount,
+    current_price: hike?.values.latest_amount,
+  }
+}))
       setMarks({})
       setPage('Dashboard')
     } catch {
       setError('Analysis failed. Check that Flask is running.')
     }
     setLoading(false)
+  }
+
+  function runDemo() {
+    const demoFile = new File([demoCsv], 'demo_fake_bank_statement.csv', { type: 'text/csv' })
+    setFile(demoFile)
+    setPage('Upload')
+    analyze(demoFile)
   }
 
   const list = subs || []
@@ -72,7 +91,7 @@ export default function App() {
               <p className="hero-lead">LeakLens scans your statement to find forgotten renewals, unexpected hikes, and recurring costs you can live without.</p>
               <div className="hero-actions">
                 <button className="primary-button" onClick={() => setPage('Upload')}>Scan my statement <span>↗</span></button>
-                <button className="text-button" onClick={() => setPage('Dashboard')}>View demo <span>→</span></button>
+                <button className="text-button" onClick={runDemo}>View demo <span>→</span></button>
               </div>
               <div className="trust-row">
                 <div className="avatars"><i>AM</i><i>RK</i><i>SL</i></div>
@@ -122,9 +141,12 @@ export default function App() {
               <span className="upload-icon">{file ? '✓' : '↑'}</span>
               <strong>{file ? file.name : 'Drop your CSV statement here'}</strong>
               <small>{file ? 'Ready to analyse' : 'or click to browse · Max 10 MB'}</small>
-              <div className="format-pill">date <span>·</span> description <span>·</span> amount</div>
+              <div className="format-pill">date <span>·</span> payee <span>·</span> amount</div>
             </label>
             {error && <p className="error">{error}</p>}
+            <button className="demo-button" disabled={loading} onClick={runDemo}>
+              {loading ? 'Analysing demo…' : 'No CSV? Run the demo with fictional data →'}
+            </button>
             <div className="upload-footer">
               <p><span>01</span> Export CSV from your bank</p>
               <p><span>02</span> Upload and scan</p>
